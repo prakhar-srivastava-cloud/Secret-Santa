@@ -276,7 +276,7 @@ body.fit{overflow:hidden}
   <div class="grid">
    <div class="panel">
     <h2>Pairings</h2>
-    <p class="note">One pair per line: <b>Secret Santa, Giftee</b>. You can paste two columns straight from Excel.</p>
+    <p class="note">One pair per line: <b>Secret Santa, Receiver's full name</b>. The Secret Santa can be just a first name, or first name plus surname initial when two people share a name (like Manisha T). You can paste two columns straight from Excel.</p>
     <textarea id="pairs" spellcheck="false" aria-label="Pairings, one per line"></textarea>
     <p class="sample" id="sampleNote">Sample pairs shown. Paste yours over them.</p>
     <ul class="checks" id="checks"></ul>
@@ -405,22 +405,33 @@ $('#toEnter').addEventListener('click',e=>{e.preventDefault();show('enter')});
 
 /* ---- organizer ---- */
 const F={pairs:$('#pairs')};
-const LS='ss-workshop-v2';const SAMPLE='Aarav, Diya\nDiya, Kabir\nKabir, Meera\nMeera, Aarav';
+const LS='ss-workshop-v2';const SAMPLE='Aarav, Diya Mehta\nDiya, Kabir Shah\nKabir, Meera Iyer\nMeera, Aarav Nair';
 try{const s=localStorage.getItem(LS);if(s)F.pairs.value=s}catch(e){}
 if(!F.pairs.value.trim())F.pairs.value=SAMPLE;
 function save(){try{localStorage.setItem(LS,F.pairs.value)}catch(e){}}
 const key=s=>s.toLowerCase().replace(/\s+/g,' ').trim();
-function parse(txt){const pairs=[],issues=[];
+const nm2=s=>s.toLowerCase().replace(/[.]/g,' ').replace(/\s+/g,' ').trim();
+/* match a short Secret Santa name ("Manisha T", "Alfiya") to one full name from the receiver column */
+function matchName(g,roster){const gn=nm2(g),gw=gn.split(' ');
+ const exact=roster.filter(r=>nm2(r)===gn);if(exact.length)return exact;
+ return roster.filter(r=>{const rw=nm2(r).split(' ');if(rw[0]!==gw[0])return false;let k=1;
+  for(const t of gw.slice(1)){while(k<rw.length&&!rw[k].startsWith(t))k++;if(k>=rw.length)return false;k++}return true})}
+function parse(txt){const raw=[],issues=[];
  txt.split(/\r?\n/).forEach((line,i)=>{if(!line.trim())return;const p=line.split(/\t|,|;|->|→|=>|\|/).map(s=>s.trim()).filter(Boolean);
-  if(!pairs.length&&p.length>=2&&/^(secret\s*santa|santa|giver|sender|from|name|gifter)\b/i.test(p[0])&&/^(giftee|receiver|recipient|to|angel|mortal|child|gets)\b/i.test(p[1]))return;
+  if(!raw.length&&p.length>=2&&/^(secret\s*santa|santa|giver|sender|from|name|gifter)\b/i.test(p[0])&&/^(giftee|receiver|recipient|to|angel|mortal|child|gets)\b/i.test(p[1]))return;
   if(p.length<2){issues.push(['bad','Line '+(i+1)+' needs two names: "'+line.trim()+'"']);return}
-  pairs.push({g:p[0],r:p[1]})});
+  raw.push({as:p[0],r:p[1]})});
+ const roster=[];const seen={};raw.forEach(x=>{const k=nm2(x.r);if(!seen[k]){seen[k]=1;roster.push(x.r)}});
+ const pairs=raw.map(x=>{const m=matchName(x.as,roster);let g=x.as,ok=false;
+  if(m.length===1){g=m[0];ok=true}
+  else if(m.length>1)issues.push(['bad','"'+x.as+'" could be '+m.map(nice).join(' or ')+'. Add the surname initial, like "'+nice(nm2(x.as).split(' ')[0])+' '+nice(nm2(m[0]).split(' ')[1]||'').charAt(0)+'".']);
+  else issues.push(['warn','"'+x.as+'" doesn\'t match anyone in the receiver column, so they won\'t be checked. Their link still works.']);
+  return{g,as:x.as,r:x.r,ok}});
  const gc={},rc={};
- pairs.forEach(p=>{const g=key(p.g),r=key(p.r);gc[g]=(gc[g]||0)+1;rc[r]=(rc[r]||0)+1;if(g===r)issues.push(['bad',nice(p.g)+' is paired with themselves'])});
- for(const n in gc)if(gc[n]>1)issues.push(['bad',nice(n)+' is listed as a Secret Santa '+gc[n]+' times']);
+ pairs.forEach(p=>{const g=nm2(p.g),r=nm2(p.r);gc[g]=(gc[g]||[]).concat(p.as);rc[r]=(rc[r]||0)+1;if(g===r)issues.push(['bad',nice(p.as)+' is paired with themselves ('+nice(p.r)+')'])});
+ for(const n in gc)if(gc[n].length>1)issues.push(['bad',nice(n)+' is listed as a Secret Santa '+gc[n].length+' times ('+gc[n].join(', ')+')']);
  for(const n in rc)if(rc[n]>1)issues.push(['warn',nice(n)+' will receive '+rc[n]+' gifts']);
- for(const n in gc)if(!rc[n])issues.push(['warn',nice(n)+' gives a gift but nobody is gifting them']);
- for(const n in rc)if(!gc[n])issues.push(['warn',nice(n)+" receives a gift but isn't giving one"]);
+ roster.forEach(r=>{if(!gc[nm2(r)])issues.push(['warn',nice(r)+" receives a gift but isn't giving one (no Secret Santa name matches them)"])});
  return{pairs,issues}}
 const BASE=ONLINE?location.href.split('#')[0]:'';
 const fileName=g=>'Secret-Santa-'+nice(g).replace(/[^A-Za-z0-9ऀ-ॿ]+/g,'-').replace(/^-|-$/g,'')+'.html';
@@ -430,12 +441,12 @@ $('#sendInfo').innerHTML=ONLINE
 let rows=[];
 function render(){const {pairs,issues}=parse(F.pairs.value);save();
  $('#sampleNote').hidden=F.pairs.value.trim()!==SAMPLE;
- $('#checks').innerHTML=!pairs.length?'<li class="warn">Add at least one pair to get gifts.</li>':(issues.length?'':'<li class="ok">'+pairs.length+' pairs look good: everyone gives once and receives once.</li>')+issues.map(([t,m])=>'<li class="'+t+'">'+esc(m)+'</li>').join('');
- rows=pairs.map(p=>{const code=encode(p);return{...p,code,link:BASE?BASE+'#'+code:'',file:fileName(p.g)}});
+ $('#checks').innerHTML=!pairs.length?'<li class="warn">Add at least one pair to get gifts.</li>':(issues.length?'':'<li class="ok">'+pairs.length+' pairs look good: every Secret Santa matched to one person, and everyone gives once and receives once.</li>')+issues.map(([t,m])=>'<li class="'+t+'">'+esc(m)+'</li>').join('');
+ rows=pairs.map(p=>{const code=encode({g:p.g,r:p.r});return{...p,code,link:BASE?BASE+'#'+code:'',file:fileName(p.g)}});
  $('#tbody').innerHTML=rows.map((x,i)=>{const show=x.link||x.file;const b=(a,c,t)=>'<button class="btn small '+c+'" type="button" data-a="'+a+'" data-i="'+i+'">'+t+'</button>';
-  return '<tr><td><b>'+esc(nice(x.g))+'</b></td><td><span class="lk" title="'+esc(show)+'">'+esc(show)+'</span></td><td><div class="acts">'+(ONLINE?b('link','','Copy link'):'')+b('mail','gold','Copy email')+b('file',ONLINE?'ghost':'','Gift file')+b('prev','ghost','Preview')+'</div></td></tr>'}).join('')||'<tr><td colspan="3" class="empty">Your gifts will appear here.</td></tr>'}
+  return '<tr><td><b>'+esc(nice(x.g))+'</b>'+(nm2(x.as)!==nm2(x.g)?'<br><span class="lk">listed as '+esc(x.as)+'</span>':'')+'</td><td><span class="lk" title="'+esc(show)+'">'+esc(show)+'</span></td><td><div class="acts">'+(ONLINE?b('link','','Copy link'):'')+b('mail','gold','Copy email')+b('file',ONLINE?'ghost':'','Gift file')+b('prev','ghost','Preview')+'</div></td></tr>'}).join('')||'<tr><td colspan="3" class="empty">Your gifts will appear here.</td></tr>'}
 let deb;F.pairs.addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(render,180)});
-function email(x){const L=['Subject: Psst… your Secret Santa mission has arrived!','','Hi '+nice(x.g)+',','',"Ho ho ho! The elves have wrapped your Secret Santa assignment and it's waiting just for you.",''];
+function email(x){const L=['Subject: Psst… your Secret Santa mission has arrived!','','Hi '+nice(x.g.trim().split(/\s+/)[0])+',','',"Ho ho ho! The elves have wrapped your Secret Santa assignment and it's waiting just for you.",''];
  if(x.link)L.push('Click your personal link to unwrap it:',x.link,'',"If the gift doesn't appear, open "+BASE+' and paste this code:',x.code,'');
  else L.push('Open the attached gift file ('+x.file+') to unwrap it. Just double-click it and it opens in your browser.','');
  L.push("Remember, it's top secret. No peeking, no telling!",'','Cheers,','Your Secret Santa elves');return L.join('\n')}
@@ -454,8 +465,8 @@ $('#tbody').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#organizer').addEventListener('click',e=>{if(!e.target.closest('#dlAll'))return;if(!rows.length){toast('Add some pairs first');return}
  rows.forEach((x,i)=>setTimeout(()=>download(x.file,giftFile(x),'text/html'),i*450));toast('Downloading '+rows.length+' gift files. Allow multiple downloads if your browser asks.')});
 $('#dlCsv').addEventListener('click',()=>{if(!rows.length){toast('Add some pairs first');return}const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
- const head=ONLINE?['Name','Link','Code']:['Name','Gift file'];
- download('secret-santa-links.csv','﻿'+[head.join(','),...rows.map(x=>(ONLINE?[nice(x.g),x.link,x.code]:[nice(x.g),x.file]).map(q).join(','))].join('\r\n'),'text/csv');toast('CSV downloaded')});
+ const head=ONLINE?['Name','Listed as','Link','Code']:['Name','Listed as','Gift file'];
+ download('secret-santa-links.csv','﻿'+[head.join(','),...rows.map(x=>(ONLINE?[nice(x.g),x.as,x.link,x.code]:[nice(x.g),x.as,x.file]).map(q).join(','))].join('\r\n'),'text/csv');toast('CSV downloaded')});
 
 addEventListener('hashchange',route);
 route();
