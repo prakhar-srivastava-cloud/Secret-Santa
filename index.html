@@ -175,6 +175,13 @@ body.fit{overflow:hidden}
 .lead{font-size:clamp(15px,2.2vh,17px);margin-top:clamp(6px,1.4vh,12px)}
 .codeform{margin-top:clamp(12px,2.5vh,22px);width:100%}
 .err{margin-top:clamp(6px,1.2vh,12px)}
+/* ---- gift code stamp ---- */
+.codebox{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;margin-top:clamp(4px,1vh,10px)}
+.codelabel{font-weight:700;font-size:clamp(13px,1.9vh,15px);color:var(--soft)}
+.codeval{font-family:Fredoka,system-ui,sans-serif;font-weight:700;font-size:clamp(24px,4vh,32px);line-height:1;color:#c8102e;border:3px solid #c8102e;border-radius:10px;padding:5px 14px 4px;transform:rotate(-5deg);box-shadow:inset 0 0 0 2px #fff,inset 0 0 0 4px rgba(200,16,46,.35);background:rgba(200,16,46,.05);letter-spacing:.04em}
+.codenote{flex-basis:100%;font-size:clamp(12px,1.8vh,14px);font-weight:700;color:#1f8a55;margin-top:2px}
+.open .codebox{animation:stamp .55s cubic-bezier(.3,1.6,.5,1) var(--cd,2s) backwards}
+@keyframes stamp{from{opacity:0;transform:scale(2.6) rotate(-14deg)}60%{opacity:1}to{opacity:1;transform:none}}
 @media(max-width:820px){.grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:600px){.two{grid-template-columns:minmax(0,1fr)}table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6.5em;margin-inline-start:-7em;font-weight:800;font-size:13px;color:var(--soft)}.stack td:empty{display:none}.stack td.empty{padding-inline-start:0}.stack td.empty::before{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}.tagname span{opacity:1}}
@@ -249,7 +256,8 @@ body.fit{overflow:hidden}
    <div class="tag" aria-live="polite">
     <p class="tagk">You are the Secret Santa for</p>
     <p class="tagname" id="rvName"></p>
-    <p class="tagmeta">Time to find them the perfect gift!</p>
+    <p class="tagmeta" id="rvMeta">Time to find them the perfect gift!</p>
+    <div class="codebox" id="rvCode" hidden><span class="codelabel">Gift code</span><span class="codeval" id="rvCodeVal"></span><p class="codenote">Write only this code on your gift, never the name!</p></div>
    </div>
   </div>
   <div class="slot">
@@ -276,7 +284,7 @@ body.fit{overflow:hidden}
   <div class="grid">
    <div class="panel">
     <h2>Pairings</h2>
-    <p class="note">One pair per line: <b>Secret Santa, Receiver's full name</b>. The Secret Santa can be just a first name, or first name plus surname initial when two people share a name (like Manisha T). You can paste two columns straight from Excel.</p>
+    <p class="note">Paste straight from Excel: <b>Secret Santa | Receiver's full name | Gift code | Secret Santa's email</b>. A Group column at the start is skipped automatically. The Secret Santa can be just a first name, or first name plus surname initial when two people share a name (like Manisha T). You can paste two columns straight from Excel.</p>
     <textarea id="pairs" spellcheck="false" aria-label="Pairings, one per line"></textarea>
     <p class="sample" id="sampleNote">Sample pairs shown. Paste yours over them.</p>
     <ul class="checks" id="checks"></ul>
@@ -329,8 +337,8 @@ const ks=i=>KEY[i%KEY.length]^((i*29+7)&255);
 function b32enc(a){let o='',buf=0,bits=0;for(const b of a){buf=(buf<<8)|b;bits+=8;while(bits>=5){o+=AL[(buf>>(bits-5))&31];bits-=5}buf&=(1<<bits)-1}if(bits>0)o+=AL[(buf<<(5-bits))&31];return o}
 function b32dec(s){const o=[];let buf=0,bits=0;for(const ch of s){const v=AL.indexOf(ch);if(v<0)return null;buf=(buf<<5)|v;bits+=5;if(bits>=8){o.push((buf>>(bits-8))&255);bits-=8;buf&=(1<<bits)-1}}return new Uint8Array(o)}
 function hashStr(s){let h=7;for(const c of s)h=(h*31+c.codePointAt(0))>>>0;return h}
-function encode(p){const plain=new TextEncoder().encode(['1',p.g,p.r,'','',''].join('\u001f'));const salt=hashStr(p.g.toLowerCase())&255;let sum=0;const out=[salt];plain.forEach((b,i)=>{sum=(sum+b)%251;out.push(b^ks(i)^salt)});out.push(sum^salt);return 'gift-'+b32enc(out)}
-function decode(raw){try{let s=String(raw).trim();const i=s.lastIndexOf('#');if(i>=0)s=s.slice(i+1);s=decodeURIComponent(s).toLowerCase().replace(/\s+/g,'');if(s.startsWith('gift-'))s=s.slice(5);const a=b32dec(s);if(!a||a.length<4)return null;const salt=a[0];const body=a.slice(1,-1).map((b,i)=>b^ks(i)^salt);let sum=0;body.forEach(b=>{sum=(sum+b)%251});if((sum^salt)!==a[a.length-1])return null;const t=new TextDecoder('utf-8',{fatal:true}).decode(body).split('\u001f');if(t[0]!=='1'||t.length<6||!t[1]||!t[2])return null;return{g:t[1],r:t[2],ev:t[3],bud:t[4],date:t[5]}}catch(e){return null}}
+function encode(p){const plain=new TextEncoder().encode(['1',p.g,p.r,p.gc||'','',''].join('\u001f'));const salt=hashStr(p.g.toLowerCase())&255;let sum=0;const out=[salt];plain.forEach((b,i)=>{sum=(sum+b)%251;out.push(b^ks(i)^salt)});out.push(sum^salt);return 'gift-'+b32enc(out)}
+function decode(raw){try{let s=String(raw).trim();const i=s.lastIndexOf('#');if(i>=0)s=s.slice(i+1);s=decodeURIComponent(s).toLowerCase().replace(/\s+/g,'');if(s.startsWith('gift-'))s=s.slice(5);const a=b32dec(s);if(!a||a.length<4)return null;const salt=a[0];const body=a.slice(1,-1).map((b,i)=>b^ks(i)^salt);let sum=0;body.forEach(b=>{sum=(sum+b)%251});if((sum^salt)!==a[a.length-1])return null;const t=new TextDecoder('utf-8',{fatal:true}).decode(body).split('\u001f');if(t[0]!=='1'||t.length<6||!t[1]||!t[2])return null;return{g:t[1],r:t[2],gc:t[3]||''}}catch(e){return null}}
 
 /* ---- views ---- */
 const views=['enter','reveal','organizer'];
@@ -344,7 +352,9 @@ function route(){let h='';try{h=decodeURIComponent(location.hash.slice(1))}catch
 /* ---- reveal ---- */
 let opened=false,timers=[];
 function showReveal(d,isPreview){timers.forEach(clearTimeout);timers=[];opened=false;
- $('#rvHello').textContent='Ho ho ho, '+nice(d.g)+'!';
+ $('#rvHello').textContent='Ho ho ho, '+nice(d.g.trim().split(/\s+/)[0])+'!';
+ $('#rvCodeVal').textContent=d.gc||'';$('#rvCode').hidden=!d.gc;$('#rvMeta').hidden=!!d.gc;
+ $('#rvCode').style.setProperty('--cd',(1.2+[...nice(d.r)].length*0.07)+'s');
  const nm=$('#rvName');nm.textContent='';nm.setAttribute('aria-label',nice(d.r));
  const NC=['#c8102e','#1f8a55','#d9840a','#c2185b'],full=nice(d.r);let li=0;
  nm.style.fontSize=full.length>16?'clamp(24px,min(7vw,4.6vh),40px)':full.length>11?'clamp(28px,min(8.5vw,5.4vh),48px)':'';
@@ -357,7 +367,7 @@ $('#gift').addEventListener('click',()=>{if(opened)return;opened=true;const w=$(
  if(reduce){w.classList.add('open');$('#after').hidden=false;return}
  w.classList.add('shaking');
  timers.push(setTimeout(()=>{w.classList.remove('shaking');w.classList.add('open');burst();show_fireworks()},700));
- timers.push(setTimeout(()=>{$('#after').hidden=false;burst(true)},1700+n*70))});
+ timers.push(setTimeout(()=>{$('#after').hidden=false;burst(true)},2300+n*70))});
 $('#again').addEventListener('click',()=>{opened=false;$('#wrap').classList.remove('open');$('#hint').hidden=false;$('#after').hidden=true});
 $('#backOrg').addEventListener('click',()=>{show('organizer')});
 
@@ -405,7 +415,7 @@ $('#toEnter').addEventListener('click',e=>{e.preventDefault();show('enter')});
 
 /* ---- organizer ---- */
 const F={pairs:$('#pairs')};
-const LS='ss-workshop-v2';const SAMPLE='Aarav, Diya Mehta\nDiya, Kabir Shah\nKabir, Meera Iyer\nMeera, Aarav Nair';
+const LS='ss-workshop-v2';const SAMPLE='Aarav, Diya Mehta, A1, aarav@example.com\nDiya, Kabir Shah, A2, diya@example.com\nKabir, Meera Iyer, A3, kabir@example.com\nMeera, Aarav Nair, A4, meera@example.com';
 try{const s=localStorage.getItem(LS);if(s)F.pairs.value=s}catch(e){}
 if(!F.pairs.value.trim())F.pairs.value=SAMPLE;
 function save(){try{localStorage.setItem(LS,F.pairs.value)}catch(e){}}
@@ -418,20 +428,28 @@ function matchName(g,roster){const gn=nm2(g),gw=gn.split(' ');
   for(const t of gw.slice(1)){while(k<rw.length&&!rw[k].startsWith(t))k++;if(k>=rw.length)return false;k++}return true})}
 function parse(txt){const raw=[],issues=[];
  txt.split(/\r?\n/).forEach((line,i)=>{if(!line.trim())return;const p=line.split(/\t|,|;|->|→|=>|\|/).map(s=>s.trim()).filter(Boolean);
-  if(!raw.length&&p.length>=2&&/^(secret\s*santa|santa|giver|sender|from|name|gifter)\b/i.test(p[0])&&/^(giftee|receiver|recipient|to|angel|mortal|child|gets)\b/i.test(p[1]))return;
-  if(p.length<2){issues.push(['bad','Line '+(i+1)+' needs two names: "'+line.trim()+'"']);return}
-  raw.push({as:p[0],r:p[1]})});
+  const isCode=s=>/^[A-Za-z]{0,4}[-\s]?\d{1,4}$/.test(s),isMail=s=>/@/.test(s);
+  if(!raw.length&&!p.some(s=>isCode(s)||isMail(s))&&/^(group|secret\s*santa|santa|giver|sender|from|name|gifter)\b/i.test(p[0]))return;
+  if(/^(group|grp|team)\s*-?\s*\w{1,3}$/i.test(p[0]))p.shift();
+  const names=p.filter(s=>!isCode(s)&&!isMail(s));
+  if(names.length<2){issues.push(['bad','Line '+(i+1)+' needs a Secret Santa and a receiver: "'+line.trim()+'"']);return}
+  raw.push({as:names[0],r:names[1],gc:(p.find(isCode)||'').toUpperCase().replace(/\s+/g,''),em:p.find(isMail)||''})});
  const roster=[];const seen={};raw.forEach(x=>{const k=nm2(x.r);if(!seen[k]){seen[k]=1;roster.push(x.r)}});
  const pairs=raw.map(x=>{const m=matchName(x.as,roster);let g=x.as,ok=false;
   if(m.length===1){g=m[0];ok=true}
   else if(m.length>1)issues.push(['bad','"'+x.as+'" could be '+m.map(nice).join(' or ')+'. Add the surname initial, like "'+nice(nm2(x.as).split(' ')[0])+' '+nice(nm2(m[0]).split(' ')[1]||'').charAt(0)+'".']);
   else issues.push(['warn','"'+x.as+'" doesn\'t match anyone in the receiver column, so they won\'t be checked. Their link still works.']);
-  return{g,as:x.as,r:x.r,ok}});
+  return{g,as:x.as,r:x.r,gc:x.gc,em:x.em,ok}});
  const gc={},rc={};
  pairs.forEach(p=>{const g=nm2(p.g),r=nm2(p.r);gc[g]=(gc[g]||[]).concat(p.as);rc[r]=(rc[r]||0)+1;if(g===r)issues.push(['bad',nice(p.as)+' is paired with themselves ('+nice(p.r)+')'])});
  for(const n in gc)if(gc[n].length>1)issues.push(['bad',nice(n)+' is listed as a Secret Santa '+gc[n].length+' times ('+gc[n].join(', ')+')']);
  for(const n in rc)if(rc[n]>1)issues.push(['warn',nice(n)+' will receive '+rc[n]+' gifts']);
  roster.forEach(r=>{if(!gc[nm2(r)])issues.push(['warn',nice(r)+" receives a gift but isn't giving one (no Secret Santa name matches them)"])});
+ const cc={};pairs.forEach(p=>{if(p.gc)(cc[p.gc]=cc[p.gc]||[]).push(nice(p.r))});
+ for(const c in cc)if(cc[c].length>1)issues.push(['bad','Gift code '+c+' is used for '+cc[c].length+' receivers ('+cc[c].join(', ')+')']);
+ const noCode=pairs.filter(p=>!p.gc),noMail=pairs.filter(p=>!p.em);
+ if(noCode.length&&noCode.length<pairs.length)issues.push(['warn','No gift code for: '+noCode.map(p=>nice(p.r)).join(', ')]);
+ if(noMail.length&&noMail.length<pairs.length)issues.push(['warn','No email address for: '+noMail.map(p=>nice(p.g)).join(', ')]);
  return{pairs,issues}}
 const BASE=ONLINE?location.href.split('#')[0]:'';
 const fileName=g=>'Secret-Santa-'+nice(g).replace(/[^A-Za-z0-9ऀ-ॿ]+/g,'-').replace(/^-|-$/g,'')+'.html';
@@ -441,14 +459,15 @@ $('#sendInfo').innerHTML=ONLINE
 let rows=[];
 function render(){const {pairs,issues}=parse(F.pairs.value);save();
  $('#sampleNote').hidden=F.pairs.value.trim()!==SAMPLE;
- $('#checks').innerHTML=!pairs.length?'<li class="warn">Add at least one pair to get gifts.</li>':(issues.length?'':'<li class="ok">'+pairs.length+' pairs look good: every Secret Santa matched to one person, and everyone gives once and receives once.</li>')+issues.map(([t,m])=>'<li class="'+t+'">'+esc(m)+'</li>').join('');
- rows=pairs.map(p=>{const code=encode({g:p.g,r:p.r});return{...p,code,link:BASE?BASE+'#'+code:'',file:fileName(p.g)}});
+ $('#checks').innerHTML=!pairs.length?'<li class="warn">Add at least one pair to get gifts.</li>':(issues.length?'':'<li class="ok">'+pairs.length+' pairs look good: every Secret Santa matched to one person, everyone gives once and receives once'+(pairs.every(p=>p.gc)?', every receiver has a unique gift code':'')+'.</li>')+issues.map(([t,m])=>'<li class="'+t+'">'+esc(m)+'</li>').join('');
+ rows=pairs.map(p=>{const code=encode({g:p.g,r:p.r,gc:p.gc});return{...p,code,link:BASE?BASE+'#'+code:'',file:fileName(p.g)}});
  $('#tbody').innerHTML=rows.map((x,i)=>{const show=x.link||x.file;const b=(a,c,t)=>'<button class="btn small '+c+'" type="button" data-a="'+a+'" data-i="'+i+'">'+t+'</button>';
-  return '<tr><td><b>'+esc(nice(x.g))+'</b>'+(nm2(x.as)!==nm2(x.g)?'<br><span class="lk">listed as '+esc(x.as)+'</span>':'')+'</td><td><span class="lk" title="'+esc(show)+'">'+esc(show)+'</span></td><td><div class="acts">'+(ONLINE?b('link','','Copy link'):'')+b('mail','gold','Copy email')+b('file',ONLINE?'ghost':'','Gift file')+b('prev','ghost','Preview')+'</div></td></tr>'}).join('')||'<tr><td colspan="3" class="empty">Your gifts will appear here.</td></tr>'}
+  return '<tr><td><b>'+esc(nice(x.g))+'</b>'+(x.em?'<br><span class="lk">'+esc(x.em)+'</span>':'')+(nm2(x.as)!==nm2(x.g)?'<span class="lk">listed as '+esc(x.as)+'</span>':'')+'</td><td><span class="lk" title="'+esc(show)+'">'+esc(show)+'</span></td><td><div class="acts">'+(ONLINE?b('link','','Copy link'):'')+b('mail','gold','Copy email')+b('file',ONLINE?'ghost':'','Gift file')+b('prev','ghost','Preview')+'</div></td></tr>'}).join('')||'<tr><td colspan="3" class="empty">Your gifts will appear here.</td></tr>'}
 let deb;F.pairs.addEventListener('input',()=>{clearTimeout(deb);deb=setTimeout(render,180)});
-function email(x){const L=['Subject: Psst… your Secret Santa mission has arrived!','','Hi '+nice(x.g.trim().split(/\s+/)[0])+',','',"Ho ho ho! The elves have wrapped your Secret Santa assignment and it's waiting just for you.",''];
+function email(x){const L=[(x.em?'To: '+x.em:''),'Subject: Psst… your Secret Santa mission has arrived!','','Hi '+nice(x.g.trim().split(/\s+/)[0])+',','',"Ho ho ho! The elves have wrapped your Secret Santa assignment and it's waiting just for you.",''];
  if(x.link)L.push('Click your personal link to unwrap it:',x.link,'',"If the gift doesn't appear, open "+BASE+' and paste this code:',x.code,'');
  else L.push('Open the attached gift file ('+x.file+') to unwrap it. Just double-click it and it opens in your browser.','');
+ if(x.gc)L.push("Secret code twist: when you unwrap, you'll also see your giftee's secret gift code. Write only that code on your gift, never their name!",'');
  L.push("Remember, it's top secret. No peeking, no telling!",'','Cheers,','Your Secret Santa elves');return L.join('\n')}
 function giftFile(x){return SRC.replace('</head>','<script>window.SS_PRESET="'+x.code+'";<\/script>\n</head>')}
 function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
@@ -465,8 +484,8 @@ $('#tbody').addEventListener('click',e=>{const b=e.target.closest('button');if(!
 $('#organizer').addEventListener('click',e=>{if(!e.target.closest('#dlAll'))return;if(!rows.length){toast('Add some pairs first');return}
  rows.forEach((x,i)=>setTimeout(()=>download(x.file,giftFile(x),'text/html'),i*450));toast('Downloading '+rows.length+' gift files. Allow multiple downloads if your browser asks.')});
 $('#dlCsv').addEventListener('click',()=>{if(!rows.length){toast('Add some pairs first');return}const q=v=>'"'+String(v).replace(/"/g,'""')+'"';
- const head=ONLINE?['Name','Listed as','Link','Code']:['Name','Listed as','Gift file'];
- download('secret-santa-links.csv','﻿'+[head.join(','),...rows.map(x=>(ONLINE?[nice(x.g),x.as,x.link,x.code]:[nice(x.g),x.as,x.file]).map(q).join(','))].join('\r\n'),'text/csv');toast('CSV downloaded')});
+ const head=ONLINE?['Name','FirstName','Email','Listed as','Link','Backup code']:['Name','FirstName','Email','Listed as','Gift file'];
+ download('secret-santa-links.csv','﻿'+[head.join(','),...rows.map(x=>(ONLINE?[nice(x.g),nice(x.g.trim().split(/\s+/)[0]),x.em,x.as,x.link,x.code]:[nice(x.g),nice(x.g.trim().split(/\s+/)[0]),x.em,x.as,x.file]).map(q).join(','))].join('\r\n'),'text/csv');toast('CSV downloaded')});
 
 addEventListener('hashchange',route);
 route();
